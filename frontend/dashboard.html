@@ -1,0 +1,393 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>📊 Terrace Grill Dashboard</title>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            background: #f5f5f5;
+            margin: 0;
+            padding: 20px;
+        }
+
+        h1 {
+            text-align: center;
+        }
+
+        .stats {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+            gap: 20px;
+            margin: 30px 0;
+        }
+
+        .card {
+            background: white;
+            padding: 20px;
+            border-radius: 15px;
+            text-align: center;
+            box-shadow: 0 10px 25px rgba(0,0,0,0.1);
+        }
+
+        .card h2 {
+            margin: 0;
+            color: #ff6b35;
+        }
+
+        .chart-container {
+            background: white;
+            padding: 25px;
+            border-radius: 15px;
+            margin-top: 30px;
+            box-shadow: 0 10px 25px rgba(0,0,0,0.1);
+            height: 500px;
+            display: flex;
+            flex-direction: column;
+        }
+
+        .chart-container h3 {
+            margin: 0 0 20px 0;
+            color: #333;
+        }
+
+        .chart-wrapper {
+            flex: 1;
+            position: relative;
+            height: 100%;
+        }
+
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            margin-top: 10px;
+        }
+
+        th, td {
+            padding: 10px;
+            text-align: center;
+        }
+
+        th {
+            background: #ff6b35;
+            color: white;
+        }
+
+        tr:nth-child(even) {
+            background: #f9f9f9;
+        }
+    </style>
+</head>
+<body>
+
+<h1>📊 Restaurant Dashboard</h1>
+
+<div class="stats">
+    <div class="card">
+        <h2 id="totalOrders">0</h2>
+        <p>Total Orders</p>
+    </div>
+
+    <div class="card">
+        <h2 id="totalRevenue">₹0</h2>
+        <p>Total Revenue</p>
+    </div>
+
+    <div class="card">
+        <h2 id="topItem">-</h2>
+        <p>Top Item</p>
+    </div>
+
+    <div class="card">
+        <h2 id="avgSpend">₹0</h2>
+        <p>Average Spend</p>
+    </div>
+
+    <div class="card">
+        <h2 id="totalCustomers">0</h2>
+        <p>Total Customers</p>
+    </div>
+</div>
+
+<!-- Charts - HUGE SIZE -->
+<div class="chart-container">
+    <h3>📈 Customers per Hour</h3>
+    <div class="chart-wrapper">
+        <canvas id="hourChart"></canvas>
+    </div>
+</div>
+
+<div class="chart-container">
+    <h3>📊 Customers per Month</h3>
+    <div class="chart-wrapper">
+        <canvas id="monthChart"></canvas>
+    </div>
+</div>
+
+<div class="chart-container">
+    <h3>💰 Weekly Revenue (This Month)</h3>
+    <div class="chart-wrapper">
+        <canvas id="weeklyRevenueChart"></canvas>
+    </div>
+</div>
+
+<!-- Customer Table -->
+<div class="chart-container">
+    <h3>👥 Recent Bookings</h3>
+    <table>
+        <thead>
+            <tr>
+                <th>Name</th>
+                <th>Table</th>
+                <th>Guests</th>
+                <th>Items</th>
+                <th>Total</th>
+                <th>Date</th>
+            </tr>
+        </thead>
+        <tbody id="bookingTable"></tbody>
+    </table>
+</div>
+
+<script>
+const orders = JSON.parse(localStorage.getItem('terraceGrillOrders')) || [];
+
+if (orders.length === 0) {
+    alert("⚠️ No real data found. Please make bookings first.");
+}
+
+// ================== CALCULATIONS ==================
+let totalRevenue = 0;
+let totalCustomers = 0;
+let itemMap = {};
+let hourlyData = new Array(24).fill(0);
+let monthlyData = new Array(12).fill(0);
+let weeklyRevenue = [0,0,0,0,0];
+
+const now = new Date();
+const currentMonth = now.getMonth();
+const currentYear = now.getFullYear();
+
+orders.forEach(order => {
+    // 👥 COUNT GUESTS FROM TABLE SIZE (Table 2 = 2 customers, Table 4 = 4 customers, etc.)
+    const guests = parseInt(order.table.match(/\d+/)?.[0]) || 2; // Extract number from "Table 4"
+    totalCustomers += guests;
+    
+    totalRevenue += order.total;
+
+    const date = new Date(order.timestamp);
+    const hour = date.getHours();
+    const month = date.getMonth();
+
+    // 👥 Use actual guest count instead of 1 per order
+    hourlyData[hour] += guests;
+    monthlyData[month] += guests;
+
+    // Weekly revenue (current month)
+    if (month === currentMonth && date.getFullYear() === currentYear) {
+        const weekIndex = Math.floor((date.getDate() - 1) / 7);
+        weeklyRevenue[weekIndex] += order.total;
+    }
+
+    order.items.forEach(item => {
+        itemMap[item.name] = (itemMap[item.name] || 0) + item.qty;
+    });
+});
+
+const totalOrders = orders.length;
+const avgSpend = totalOrders ? Math.round(totalRevenue / totalOrders) : 0;
+
+const topItem = Object.entries(itemMap).length
+    ? Object.entries(itemMap).sort((a,b)=>b[1]-a[1])[0][0]
+    : "N/A";
+
+// ================== UI UPDATE ==================
+document.getElementById('totalOrders').textContent = totalOrders;
+document.getElementById('totalRevenue').textContent = "₹" + totalRevenue.toLocaleString();
+document.getElementById('topItem').textContent = topItem;
+document.getElementById('avgSpend').textContent = "₹" + avgSpend;
+document.getElementById('totalCustomers').textContent = totalCustomers.toLocaleString();
+
+// ================== CHARTS ==================
+
+// Hour Chart - COUNTS GUESTS PROPERLY
+new Chart(document.getElementById('hourChart'), {
+    type: 'line',
+    data: {
+        labels: Array.from({length: 24}, (_, i) => `${i.toString().padStart(2, '0')}:00`),
+        datasets: [{
+            label: 'Total Customers',
+            data: hourlyData,
+            borderColor: '#ff6b35',
+            backgroundColor: 'rgba(255, 107, 53, 0.2)',
+            borderWidth: 4,
+            fill: true,
+            tension: 0.4,
+            pointBackgroundColor: '#ff6b35',
+            pointBorderColor: '#fff',
+            pointBorderWidth: 3,
+            pointRadius: 6,
+            pointHoverRadius: 8
+        }]
+    },
+    options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        plugins: {
+            legend: {
+                display: true,
+                position: 'top',
+                labels: {
+                    font: { size: 16, weight: 'bold' },
+                    padding: 20
+                }
+            }
+        },
+        scales: {
+            x: {
+                title: {
+                    display: true,
+                    text: '🕐 Hour of Day',
+                    font: { size: 16, weight: 'bold' }
+                }
+            },
+            y: {
+                title: {
+                    display: true,
+                    text: '👥 Total Customers',
+                    font: { size: 16, weight: 'bold' }
+                },
+                beginAtZero: true,
+                ticks: { stepSize: 1 }
+            }
+        }
+    }
+});
+
+// Month Chart - COUNTS GUESTS PROPERLY
+new Chart(document.getElementById('monthChart'), {
+    type: 'bar',
+    data: {
+        labels: ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'],
+        datasets: [{
+            label: 'Total Customers',
+            data: monthlyData,
+            backgroundColor: 'rgba(255, 107, 53, 0.85)',
+            borderColor: '#ff6b35',
+            borderWidth: 3,
+            borderRadius: 12,
+            borderSkipped: false
+        }]
+    },
+    options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        plugins: {
+            legend: {
+                display: true,
+                position: 'top',
+                labels: {
+                    font: { size: 16, weight: 'bold' },
+                    padding: 20
+                }
+            }
+        },
+        scales: {
+            x: {
+                title: {
+                    display: true,
+                    text: '📅 Month',
+                    font: { size: 16, weight: 'bold' }
+                }
+            },
+            y: {
+                title: {
+                    display: true,
+                    text: '👥 Total Customers',
+                    font: { size: 16, weight: 'bold' }
+                },
+                beginAtZero: true,
+                ticks: { stepSize: 1 }
+            }
+        }
+    }
+});
+
+// Weekly Revenue Chart
+new Chart(document.getElementById('weeklyRevenueChart'), {
+    type: 'bar',
+    data: {
+        labels: ['Week 1', 'Week 2', 'Week 3', 'Week 4', 'Week 5'],
+        datasets: [{
+            label: 'Revenue',
+            data: weeklyRevenue,
+            backgroundColor: 'rgba(52, 152, 219, 0.85)',
+            borderColor: '#3498db',
+            borderWidth: 3,
+            borderRadius: 12,
+            borderSkipped: false
+        }]
+    },
+    options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        plugins: {
+            legend: {
+                display: true,
+                position: 'top',
+                labels: {
+                    font: { size: 16, weight: 'bold' },
+                    padding: 20
+                }
+            }
+        },
+        scales: {
+            x: {
+                title: {
+                    display: true,
+                    text: '📊 Week of Month',
+                    font: { size: 16, weight: 'bold' }
+                }
+            },
+            y: {
+                title: {
+                    display: true,
+                    text: '💰 Revenue (₹)',
+                    font: { size: 16, weight: 'bold' }
+                },
+                beginAtZero: true,
+                ticks: {
+                    callback: function(value) {
+                        return '₹' + Math.round(value).toLocaleString();
+                    }
+                }
+            }
+        }
+    }
+});
+
+// ================== CUSTOMER TABLE ==================
+const tableBody = document.getElementById('bookingTable');
+
+orders.slice(-10).reverse().forEach(order => {
+    const guests = parseInt(order.table.match(/\d+/)?.[0]) || 2;
+    const itemsText = order.items.map(i => `${i.name} x${i.qty}`).join(', ');
+    const row = `
+        <tr>
+            <td>${order.customer}</td>
+            <td>${order.table}</td>
+            <td>${guests}</td>
+            <td>${itemsText}</td>
+            <td>₹${order.total}</td>
+            <td>${new Date(order.timestamp).toLocaleString()}</td>
+        </tr>
+    `;
+    tableBody.innerHTML += row;
+});
+</script>
+
+</body>
+</html>

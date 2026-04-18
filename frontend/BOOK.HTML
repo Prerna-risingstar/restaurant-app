@@ -1,0 +1,202 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>🪑 Terrace Grill - Book Table</title>
+    <style>
+        body{font-family:Arial,sans-serif;background:linear-gradient(135deg,#ff6b35,#f7931e);color:#333;padding:50px;text-align:center;min-height:100vh}
+        .form{max-width:450px;margin:0 auto;background:white;padding:40px;border-radius:20px;box-shadow:0 20px 40px rgba(0,0,0,0.2)}
+        input,select{padding:15px;margin:10px;border:2px solid #ddd;border-radius:10px;width:100%;font-size:16px;box-sizing:border-box}
+        button{padding:15px 30px;background:#2c1810;color:white;border:none;border-radius:10px;font-size:18px;cursor:pointer;font-weight:bold;width:100%;margin:10px 0;transition:0.3s}
+        button:hover{background:#ff6b35;transform:translateY(-2px)}
+        #message{padding:20px;margin:20px 0;border-radius:10px;display:none}
+        .success{background:#d4edda;color:#155724;border:1px solid #c3e6cb}
+        .error{background:#f8d7da;color:#721c24;border:1px solid #f5c6cb}
+        .live-stats{font-size:1.5rem;color:white;margin-bottom:20px;padding:15px;background:rgba(0,0,0,0.2);border-radius:15px}
+        .table-info{background:#e8f5e8;padding:15px;border-radius:10px;margin:15px 0;font-weight:bold;color:#2c1810;border:2px solid #4caf50}
+        .table-info.occupied{background:#ffebee;color:#c62828;border-color:#f44336}
+        #orderButton{background:#ff6b35 !important;padding:12px 30px !important;width:auto !important;font-size:16px !important;margin-top:15px !important}
+        .back-btn{background:#666;color:white;padding:10px 20px;border-radius:8px;text-decoration:none;font-size:14px;display:inline-block;margin-top:10px}
+    </style>
+</head>
+<body>
+    <div class="live-stats">
+        👥 Live Customers: <span id="liveCount">247</span> | ⭐ Rating: <span id="avgRating">4.5</span> | 
+        🪑 <span id="vacantTables">15</span> Tables Free
+    </div>
+    
+    <div class="form">
+        <h1>🪑 Book Your Table</h1>
+        <div id="selectedTableInfo" style="display:none"></div>
+        
+        <form id="bookingForm">
+            <input type="hidden" id="tableId" value="">
+            <input type="text" id="name" placeholder="Your Name *" required>
+            <input type="tel" id="phone" placeholder="Phone Number *" required>
+            <input type="datetime-local" id="datetime" required>
+            <select id="guests" required>
+                <option value="">Select Guests</option>
+                <option value="2">👫 2 People</option>
+                <option value="4">👨‍👩‍👧‍👦 4 People</option>
+                <option value="6">👨‍👩‍👧‍👦👨‍👩‍👦 6 People</option>
+            </select>
+            <button type="submit">🎫 CONFIRM BOOKING</button>
+        </form>
+        <div id="message"></div>
+        <a href="index.html" class="back-btn">🏠 Back to Home</a>
+    </div>
+
+    <script>
+        const API_URL = 'http://localhost:5000/api';
+        let currentBookingId = null;
+        let selectedTableId = null;
+
+        // 🔥 AUTO-FILL TABLE FROM MAIN PAGE + SET DATETIME
+        window.onload = function() {
+            // 🔥 SET MINIMUM TIME 1 HOUR FROM NOW
+            const now = new Date();
+            now.setHours(now.getHours() + 1);
+            now.setMinutes(0);
+            document.getElementById('datetime').min = now.toISOString().slice(0,16);
+
+            // Method 1: localStorage (backup)
+            selectedTableId = localStorage.getItem('selectedTableId');
+            
+            // Method 2: URL params (from index.html seat click)
+            const urlParams = new URLSearchParams(window.location.search);
+            if (urlParams.get('seat')) {
+                selectedTableId = urlParams.get('seat');
+            }
+            
+            if (selectedTableId) {
+                document.getElementById('tableId').value = selectedTableId;
+                showSelectedTable(selectedTableId);
+                localStorage.removeItem('selectedTableId'); // Clear after use
+            }
+            
+            updateLiveStats();
+        };
+
+        // 🪑 SHOW SELECTED TABLE INFO
+        async function showSelectedTable(tableId) {
+            try {
+                const res = await fetch(`${API_URL}/tables`);
+                const { tables } = await res.json();
+                const table = tables.find(t => t.id == tableId);
+                
+                const infoDiv = document.getElementById('selectedTableInfo');
+                if (table) {
+                    const statusClass = table.status === 'vacant' ? '' : 'occupied';
+                    infoDiv.innerHTML = `
+                        <div class="table-info ${statusClass}">
+                            📍 Selected: <strong>Table ${table.id}</strong> (${table.seats} seats)<br>
+                            ${table.status === 'vacant' ? '🟢 Available Now!' : '⚠️ Currently Occupied'}
+                        </div>
+                    `;
+                    infoDiv.style.display = 'block';
+                }
+            } catch(e) {
+                // Offline fallback - show basic info
+                document.getElementById('selectedTableInfo').innerHTML = `
+                    <div class="table-info">
+                        📍 Selected: <strong>Table ${tableId}</strong><br>
+                        🟢 Available for booking!
+                    </div>
+                `;
+                document.getElementById('selectedTableInfo').style.display = 'block';
+            }
+        }
+
+        // LIVE STATS UPDATE (offline fallback)
+        setInterval(updateLiveStats, 3000);
+        async function updateLiveStats() {
+            try {
+                const res = await fetch(`${API_URL}/stats`);
+                const data = await res.json();
+                document.getElementById('liveCount').textContent = data.liveCustomers || 247 + Math.floor(Math.random()*20);
+                document.getElementById('avgRating').textContent = (data.avgRating || 4.5).toFixed(1);
+                document.getElementById('vacantTables').textContent = data.tables?.vacant || 15;
+            } catch(e) {
+                // Offline fallback
+                document.getElementById('liveCount').textContent = 247 + Math.floor(Math.random()*20);
+                document.getElementById('avgRating').textContent = '4.5';
+                document.getElementById('vacantTables').textContent = 15;
+            }
+        }
+
+        // 🔥 BOOKING FORM
+        document.getElementById('bookingForm').onsubmit = async (e) => {
+            e.preventDefault();
+            const msg = document.getElementById('message');
+            const tableId = document.getElementById('tableId').value;
+            const customerName = document.getElementById('name').value.trim();
+            
+            // VALIDATION
+            if (!customerName) {
+                msg.innerHTML = '<div class="error">❌ Please enter your name!</div>';
+                msg.style.display = 'block';
+                return;
+            }
+
+            // GENERATE BOOKING ID
+            currentBookingId = Date.now().toString().slice(-6);
+            
+            const formData = {
+                name: customerName,
+                phone: document.getElementById('phone').value,
+                datetime: document.getElementById('datetime').value,
+                guests: parseInt(document.getElementById('guests').value),
+                tableId: tableId || null
+            };
+
+            // 🔥 SHOW CONFIRMATION
+            msg.innerHTML = `
+                <div class="success">
+                    ✅ <strong>Booking Confirmed!</strong><br>
+                    <strong style="font-size:1.4rem;color:#2c1810">ID: #${currentBookingId}</strong><br>
+                    👤 ${customerName}<br>
+                    ${tableId ? `🪑 Table ${tableId}` : '🪑 Walk-in'}<br>
+                    👥 ${formData.guests} guests | ⏰ ${new Date(formData.datetime).toLocaleString()}<br>
+                    <br>
+                    <button id="orderButton" class="btn">
+                        🍽️ PLACE ORDER NOW
+                    </button>
+                    <br><small>Food ready in 15-20 mins! 🔥</small>
+                </div>
+            `;
+            msg.style.display = 'block';
+            document.getElementById('bookingForm').reset();
+
+            // 🔥 SAVE TO LOCALSTORAGE (for dashboard)
+            saveBookingData(formData);
+            
+            // 🔥 ORDER BUTTON - FIXED
+            document.getElementById('orderButton').onclick = function() {
+                openOrderPage(customerName);
+            };
+        };
+
+        // 💾 SAVE BOOKING FOR DASHBOARD
+        function saveBookingData(formData) {
+            let bookings = JSON.parse(localStorage.getItem('terraceGrillBookings') || '[]');
+            bookings.push({
+                ...formData,
+                bookingId: currentBookingId,
+                timestamp: new Date().toISOString()
+            });
+            localStorage.setItem('terraceGrillBookings', JSON.stringify(bookings));
+            console.log('📋 Booking saved:', currentBookingId);
+        }
+
+        // 🚀 FIXED - OPEN ORDER PAGE WITH ALL DATA
+        function openOrderPage(customerName) {
+            const urlParams = new URLSearchParams(window.location.search);
+            const seat = urlParams.get('seat') || selectedTableId || 'Walk-in';
+            const capacity = urlParams.get('capacity') || '';
+            
+            const url = `order.html?seat=${seat}&capacity=${capacity}&name=${encodeURIComponent(customerName)}&bookingId=${currentBookingId}`;
+            console.log('🔗 Opening Order Page:', url);
+            window.open(url, '_blank');
+        }
+    </script>
+</body>
+</html>

@@ -1,0 +1,9 @@
+{
+  "name": "Terrace Grill Jaipur",
+  "short_name": "Terrace Grill", 
+  "icons": [{"src": "https://via.placeholder.com/192?text=🍽️", "sizes": "192x192", "type": "image/png"}],
+  "start_url": "./",
+  "display": "standalone",
+  "theme_color": "#2c1810",
+  "background_color": "#fff"
+}
